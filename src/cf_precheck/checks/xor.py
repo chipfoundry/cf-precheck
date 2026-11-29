@@ -40,6 +40,8 @@ def gds_xor_check(
         pdk_stem = precheck_config["pdk_path"].stem
         if "gf180mcu" in pdk_stem:
             tcl_erase = _SCRIPTS_DIR / "erase_box_gf180mcu.tcl"
+        elif project_config["type"] == "double_wide":
+            tcl_erase = _SCRIPTS_DIR / "erase_box_double_wide.tcl"
         elif project_config["type"] == "openframe":
             tcl_erase = _SCRIPTS_DIR / "erase_box_openframe.tcl"
         elif project_config["type"] == "mini":
@@ -95,7 +97,7 @@ class XOR:
     __ref__ = "xor"
     __surname__ = "XOR"
     __supported_pdks__ = ["gf180mcuC", "gf180mcuD", "sky130A", "sky130B"]
-    __supported_type__ = ["analog", "digital", "openframe", "mini"]
+    __supported_type__ = ["analog", "digital", "openframe", "double_wide", "mini"]
     __optional__ = False
 
     def __init__(self, precheck_config: dict, project_config: dict):

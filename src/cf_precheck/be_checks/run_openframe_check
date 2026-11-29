@@ -128,9 +128,18 @@ ERROR: Could not create $WORK_ROOT/cvcrc.oeb"
 	sed 's/cvc.log/cvc.oeb.log/' $WORK_ROOT/cvcrc >$WORK_ROOT/cvcrc.oeb
 fi
 
+if [[ "$DESIGN_NAME" == double_wide_openframe_project_wrapper ]]; then
+	gpio_last=62
+elif [[ "$DESIGN_NAME" == *openframe_project_wrapper ]]; then
+	gpio_last=43
+else
+	echo "ERROR: unrecognized top block >$DESIGN_NAME<"
+	exit 3
+fi
+
 if [[ "$DESIGN_NAME" == *openframe_project_wrapper ]]; then
 	echo "c 6" >$WORK_ROOT/cvc.oeb.script
-	for ((i = 0; i <= 43; i++)); do
+	for ((i = 0; i <= gpio_last; i++)); do
 		cat >>$WORK_ROOT/cvc.oeb.script <<-cvcin
 			gn analog_io[$i]
 			gn analog_noesd_io[$i]
