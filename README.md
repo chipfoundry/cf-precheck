@@ -108,6 +108,7 @@ the openframe CVC path with GPIO indices `0..62`.
 | `klayout_zero_area` | Klayout zero-area cell check |
 | `spike_check` | Detects invalid paths in the design |
 | `illegal_cellname_check` | Detects cells with illegal names |
+| `openram_sram_check` | Fails if the design contains an OpenRAM SRAM macro (no longer accepted) |
 | `oeb` | Output-enable-bar signal connectivity check |
 | `lvs` | Layout vs. Schematic check |
 

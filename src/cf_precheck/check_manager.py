@@ -18,6 +18,7 @@ from cf_precheck.checks.klayout_drc import (
 )
 from cf_precheck.checks.spike import SpikeCheck
 from cf_precheck.checks.illegal_cellname import IllegalCellnameCheck
+from cf_precheck.checks.openram_sram import OpenramSramCheck
 from cf_precheck.checks.oeb import Oeb
 from cf_precheck.checks.lvs import Lvs
 
@@ -58,6 +59,7 @@ ALL_CHECKS: OrderedDict[str, type[CheckManager]] = OrderedDict([
     (KlayoutZeroArea.__ref__, KlayoutZeroArea),
     (SpikeCheck.__ref__, SpikeCheck),
     (IllegalCellnameCheck.__ref__, IllegalCellnameCheck),
+    (OpenramSramCheck.__ref__, OpenramSramCheck),
     (Lvs.__ref__, Lvs),
     (Oeb.__ref__, Oeb),
 ])
