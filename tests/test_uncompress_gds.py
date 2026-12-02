@@ -11,6 +11,7 @@ chipfoundry/cf-cli#20.
 
 from __future__ import annotations
 
+import gzip
 import logging
 import subprocess
 from pathlib import Path
@@ -106,3 +107,59 @@ def test_missing_gds_dir_treated_as_no_gds(
             uncompress_gds(tmp_path, Path("/opt/caravel"))
 
     assert excinfo.value.code == 252
+
+
+def _make_expands(gz_bytes: bytes, out_name: str):
+    """Side effect for subprocess.run that mimics `make uncompress` writing gds/<out_name>."""
+    def _run(*args, **kwargs):
+        cwd = Path(kwargs["cwd"])
+        (cwd / "gds" / out_name).write_bytes(gzip.decompress(gz_bytes))
+        return _completed(0, stdout=b"")
+    return _run
+
+
+def test_expanded_archive_is_removed_after_uncompress(tmp_path: Path) -> None:
+    """make expands gds/wrapper.gds.gz -> gds/wrapper.gds; the archive must go so
+    run_precheck sees exactly one GDS for the module."""
+    (tmp_path / "gds").mkdir()
+    payload = b"GDSII-WRAPPER-PAYLOAD" * 100
+    (tmp_path / "gds" / "wrapper.gds.gz").write_bytes(gzip.compress(payload))
+
+    with patch.object(subprocess, "run", side_effect=_make_expands(gzip.compress(payload), "wrapper.gds")):
+        uncompress_gds(tmp_path, Path("/opt/caravel"))
+
+    assert (tmp_path / "gds" / "wrapper.gds").read_bytes() == payload
+    assert not (tmp_path / "gds" / "wrapper.gds.gz").exists()
+
+
+def test_committed_pair_keeps_archive_so_run_precheck_refuses(tmp_path: Path) -> None:
+    """If both forms were committed before the run, do not delete either here;
+    run_precheck's explicit 'Both compressed and uncompressed GDS exist' check owns that."""
+    (tmp_path / "gds").mkdir()
+    (tmp_path / "gds" / "wrapper.gds").write_bytes(b"GDSII")
+    (tmp_path / "gds" / "wrapper.gds.gz").write_bytes(gzip.compress(b"GDSII"))
+
+    with patch.object(subprocess, "run", return_value=_completed(0)):
+        uncompress_gds(tmp_path, Path("/opt/caravel"))
+
+    assert (tmp_path / "gds" / "wrapper.gds.gz").exists()
+
+
+def test_mismatched_expansion_keeps_archive_and_exits(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A partial or wrong expansion must never cost us the archive."""
+    (tmp_path / "gds").mkdir()
+    (tmp_path / "gds" / "wrapper.gds.gz").write_bytes(gzip.compress(b"FULL-CONTENT"))
+
+    def _partial(*args, **kwargs):
+        (Path(kwargs["cwd"]) / "gds" / "wrapper.gds").write_bytes(b"FULL-CON")
+        return _completed(0)
+
+    with patch.object(subprocess, "run", side_effect=_partial), caplog.at_level(logging.CRITICAL):
+        with pytest.raises(SystemExit) as excinfo:
+            uncompress_gds(tmp_path, Path("/opt/caravel"))
+
+    assert excinfo.value.code == 252
+    assert (tmp_path / "gds" / "wrapper.gds.gz").exists()
+    assert any("refusing to delete the archive" in r.message for r in caplog.records)

@@ -12,6 +12,40 @@ import sys
 from pathlib import Path
 
 
+def _gz_matches_file(gz_path: Path, target: Path) -> bool:
+    """Stream-compare gunzip(gz_path) against target without loading either into memory."""
+    with gzip.open(gz_path, "rb") as src, open(target, "rb") as dst:
+        while True:
+            a = src.read(1024 * 1024)
+            b = dst.read(1024 * 1024)
+            if a != b:
+                return False
+            if not a:
+                return True
+
+
+def _remove_expanded_gz(gz_before: list[Path], gds_before: set[str]) -> None:
+    """Delete gds/<name>.gds.gz archives that `make uncompress` expanded.
+
+    Only removes an archive when its expanded .gds exists and decompresses to
+    identical bytes, so a partial gunzip never destroys the only good copy.
+    """
+    for gz in gz_before:
+        target = gz.with_suffix("")  # foo.gds.gz -> foo.gds
+        if target.name in gds_before:
+            continue
+        if not target.exists():
+            continue
+        if not _gz_matches_file(gz, target):
+            logging.critical(
+                f"gds/{gz.name} does not match the expanded gds/{target.name}; "
+                "refusing to delete the archive. Fix the repo and rerun."
+            )
+            sys.exit(252)
+        gz.unlink()
+        logging.info(f"Removed expanded archive gds/{gz.name} (kept gds/{target.name})")
+
+
 def uncompress_gds(project_path: Path, caravel_root: Path) -> None:
     """Run the caravel-lite `uncompress` make target to gunzip gds/*.gds.gz.
 
@@ -24,6 +58,13 @@ def uncompress_gds(project_path: Path, caravel_root: Path) -> None:
     judge by the post-condition cf-precheck actually cares about: at least one
     ``gds/*.gds`` file in the working tree.
     """
+    gds_dir = project_path / "gds"
+    # Snapshot before make runs so we only remove archives that this step expanded.
+    # A .gds.gz whose .gds was already committed is left alone; run_precheck refuses
+    # that case explicitly ("Both compressed and uncompressed GDS exist").
+    gz_before = sorted(gds_dir.glob("*.gds.gz")) if gds_dir.is_dir() else []
+    gds_before = {p.name for p in gds_dir.glob("*.gds")} if gds_dir.is_dir() else set()
+
     cmd = f"make -f {caravel_root}/Makefile uncompress;"
     logging.info(f"Extracting compressed files in: {project_path}")
     result = subprocess.run(
@@ -31,7 +72,6 @@ def uncompress_gds(project_path: Path, caravel_root: Path) -> None:
         shell=True, cwd=str(project_path),
     )
 
-    gds_dir = project_path / "gds"
     produced_gds = sorted(gds_dir.glob("*.gds")) if gds_dir.is_dir() else []
 
     if produced_gds:
@@ -40,6 +80,7 @@ def uncompress_gds(project_path: Path, caravel_root: Path) -> None:
             f"make uncompress produced {len(produced_gds)} gds/*.gds file(s): {names} "
             f"(make exit {result.returncode})"
         )
+        _remove_expanded_gz(gz_before, gds_before)
         return
 
     stderr_text = (result.stderr or b"").decode(errors="replace").strip()
