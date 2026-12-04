@@ -21,6 +21,7 @@ from cf_precheck.checks.illegal_cellname import IllegalCellnameCheck
 from cf_precheck.checks.openram_sram import OpenramSramCheck
 from cf_precheck.checks.oeb import Oeb
 from cf_precheck.checks.lvs import Lvs
+from cf_precheck.checks.rom_image import RomImageCheck
 
 
 class CheckManagerNotFound(Exception):
@@ -62,6 +63,7 @@ ALL_CHECKS: OrderedDict[str, type[CheckManager]] = OrderedDict([
     (OpenramSramCheck.__ref__, OpenramSramCheck),
     (Lvs.__ref__, Lvs),
     (Oeb.__ref__, Oeb),
+    (RomImageCheck.__ref__, RomImageCheck),
 ])
 
 
