@@ -13,10 +13,23 @@ OPENRAM_CELL_PATTERNS = [
     re.compile(r"openram", re.IGNORECASE),
 ]
 
+# SRAM22 (sky130_fd_bd_sram) macros reuse four OpenRAM-named cells as replica
+# columns: two replica wrappers and the bitcells they instantiate. They hold no
+# storage array, so they are not an OpenRAM SRAM. Names are exact matches; any
+# other openram-named cell (including storage bitcells) is still flagged.
+OPENRAM_REPLICA_CELL_EXEMPTIONS = frozenset({
+    "sky130_fd_bd_sram__openram_sp_cell_opt1_replica_ce",
+    "sky130_fd_bd_sram__openram_sp_cell_opt1_replica_cell",
+    "sky130_fd_bd_sram__openram_sp_cell_opt1a_cell",
+    "sky130_fd_bd_sram__openram_sp_cell_opt1a_replica_ce",
+})
+
 _MAX_REPORTED_CELLS = 20
 
 
 def is_openram_cell(name: str) -> bool:
+    if name in OPENRAM_REPLICA_CELL_EXEMPTIONS:
+        return False
     return any(p.search(name) for p in OPENRAM_CELL_PATTERNS)
 
 
