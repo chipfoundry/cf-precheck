@@ -32,6 +32,11 @@ def _check(tmp_path, child_names):
     ("sky130_sram_2kbyte_1rw1r_32x512_8", True),
     ("sky130_sram_1kbyte_1rw1r_32x256_8_bitcell_array", True),
     ("sky130_fd_bd_sram__openram_dp_cell", True),
+    ("sky130_fd_bd_sram__openram_sp_cell_opt1", True),
+    ("sky130_fd_bd_sram__openram_sp_cell_opt1_replica_ce", False),
+    ("sky130_fd_bd_sram__openram_sp_cell_opt1_replica_cell", False),
+    ("sky130_fd_bd_sram__openram_sp_cell_opt1a_cell", False),
+    ("sky130_fd_bd_sram__openram_sp_cell_opt1a_replica_ce", False),
     ("sky130_fd_bd_sram__sram_sp_cell_opt1", False),
     ("CF_SRAM_1024x32", False),
     ("sky130_fd_sc_hd__dfxtp_1", False),
@@ -45,6 +50,29 @@ def test_fails_on_openram_macro(tmp_path, caplog):
     assert check.run() is False
     assert "sky130_sram_2kbyte_1rw1r_32x512_8" in check.details
     assert "no longer accepted" in caplog.text
+
+
+def test_sram22_replica_cells_are_not_openram(tmp_path):
+    # SRAM22 storage bitcells plus the replica cells it reuses from the OpenRAM bitcell set.
+    check = _check(tmp_path, [
+        "sky130_fd_bd_sram__sram_sp_cell_opt1",
+        "sky130_fd_bd_sram__openram_sp_cell_opt1_replica_ce",
+        "sky130_fd_bd_sram__openram_sp_cell_opt1_replica_cell",
+        "sky130_fd_bd_sram__openram_sp_cell_opt1a_cell",
+        "sky130_fd_bd_sram__openram_sp_cell_opt1a_replica_ce",
+    ])
+    assert check.run() is True
+    assert check.details is None
+
+
+def test_openram_storage_cell_still_fails_alongside_replica_cells(tmp_path, caplog):
+    check = _check(tmp_path, [
+        "sky130_fd_bd_sram__openram_sp_cell_opt1_replica_ce",
+        "sky130_fd_bd_sram__openram_sp_cell_opt1",
+    ])
+    assert check.run() is False
+    assert "sky130_fd_bd_sram__openram_sp_cell_opt1" in check.details
+    assert "replica_ce" not in check.details
 
 
 def test_passes_without_openram(tmp_path):

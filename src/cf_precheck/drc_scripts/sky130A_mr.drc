@@ -36,8 +36,14 @@
 #     * Updated to 0.57 & 0.64 per feedback from SWT
 #   2026-03-17 : fixed MR_mcon.CON.10
 #     * was not flagging violations
+#   2026-05-07 : fixed licon escapes
+#     * MR_licon.SP.6: missed licon overlap of psdm
+#   2026-11-04 : Modified the following rules to only check outside areaid:core
+#     * MR_licon.SP.6 : poly_licon minimum space to psdm (overlap prohibited) : 0.11um
+#     * MR_licon.SP.8 : licon on diff minimum space to gate outside areaid:standardc (overlap prohibited) : 0.055um
+#     Added lvtn.ENC.2: nwell minimum enclosure of lvtn >= 0.38
 ##########################################################################################
-release = "2026.03.30_01.00"
+release = "2026.11.05_01.00"
 
 require "time"
 require "logger"
@@ -403,6 +409,13 @@ if FEOL
         .edges
         .and(nwell)
         .output("MR_lvtn.OVL.2", "MR_lvtn.OVL.2 : lvtn must not straddle nwell")
+    # lvtn.ENC.2: nwell minimum enclosure of lvtn ≥ 0.38, excluding coincident edges
+    # lvtn edges lying on the nwell boundary are not measured
+    lvtn_nc_edges = lvtn.edges.not(nwell.edges)
+    nwell.edges.enclosing(lvtn_nc_edges, 0.38, euclidian).output(
+        "lvtn.ENC.2",
+        "lvtn.ENC.2 : nwell minimum enclosure of lvtn excluding coincident edges : 0.38um"
+    )
     log("END: 25/44 (lvtn)")
 
     #   ncm
@@ -937,18 +950,30 @@ if FEOL
     )
     
     # MR_licon.SP.6: poly_licon minimum space to psdm (overlap prohibited) ≥ 0.11
-    poly_licon_all = licon.and(poly)
-    poly_licon_all.separation(psdm, 0.11, euclidian).output(
-        "MR_licon.SP.6",
-        "MR_licon.SP.6 : poly_licon minimum space to psdm (overlap prohibited) : 0.11um"
+    #   Semantics:
+    #     poly    = (poly_fill | polyii) NOT polyres          (polyres = 66/13 = poly_rs)
+    #     licon   = licon NOT areaid:core
+    #     exempt  = any poly_licon overlapping rpm or urpm
+    poly_sp6 = (poly | poly_fill).not(poly_rs)
+    poly_licon_sp6 = licon.not(areaid_ce).and(poly_sp6).not_overlapping(rpm | urpm)
+
+    poly_licon_sp6.separation(psdm, 0.11, euclidian).output(
+         "MR_licon.SP.6",
+    	 "MR_licon.SP.6 : poly_licon minimum space to psdm (overlap prohibited) : 0.11um"
     )
-    
+    poly_licon_sp6.interacting(psdm).output(
+         "MR_licon.SP.6",
+    	 "MR_licon.SP.6 : poly_licon to psdm spacing < 0.11um (overlap or touch)"
+    )
+
     # MR_licon.SP.8: licon on diff minimum space to gate outside areaid:standardc (overlap prohibited) ≥ 0.055
+    #   (checked outside areaid_ce only)
     licon_on_diff = licon.and(difftap)
-    licon_on_diff_outside_stdc = licon_on_diff.outside(areaid_sc)
+    licon_on_diff_outside_stdc = licon_on_diff.outside(areaid_sc).not_interacting(areaid_ce)
+
     licon_on_diff_outside_stdc.separation(poly, 0.055, euclidian).output(
-        "MR_licon.SP.8",
-        "MR_licon.SP.8 : licon on diff minimum space to gate outside areaid:standardc (overlap prohibited) : 0.055um"
+       "MR_licon.SP.8",
+       "MR_licon.SP.8 : licon on diff minimum space to gate outside areaid:standardc (overlap prohibited) : 0.055um"
     )
     
     # MR_licon.WID.1: licon (non-bar) minimum/maximum width == 0.17
