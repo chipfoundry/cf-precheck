@@ -14,9 +14,12 @@ def klayout_gds_drc_check(
     gds_input_file_path: Path,
     output_directory: Path,
     klayout_cmd_extra_args: list[str] | None = None,
+    threads: int | None = None,
 ) -> bool:
     if klayout_cmd_extra_args is None:
         klayout_cmd_extra_args = []
+    if threads is None:
+        threads = os.cpu_count()
 
     report_file_path = output_directory / "outputs/reports" / f"{check_name}_check.xml"
     logs_directory = output_directory / "logs"
@@ -27,7 +30,7 @@ def klayout_gds_drc_check(
         "-rd", f"input={gds_input_file_path}",
         "-rd", f"topcell={gds_input_file_path.stem}",
         "-rd", f"report={report_file_path}",
-        "-rd", f"thr={os.cpu_count()}",
+        "-rd", f"thr={threads}",
     ]
     run_cmd.extend(klayout_cmd_extra_args)
 
@@ -75,6 +78,7 @@ class _KlayoutDRCBase:
         self.gds_input_file_path = precheck_config["input_directory"] / f"gds/{project_config['user_module']}.gds"
         self.drc_script_path: Path = Path()
         self.klayout_cmd_extra_args: list[str] = []
+        self.threads: int | None = None
         self.result = True
 
     def _pdk_extra_args(self) -> list[str]:
@@ -96,6 +100,7 @@ class _KlayoutDRCBase:
         self.result = klayout_gds_drc_check(
             self.__ref__, self.drc_script_path, self.gds_input_file_path,
             self.precheck_config["output_directory"], self.klayout_cmd_extra_args,
+            threads=self.threads,
         )
         return self.result
 
@@ -109,6 +114,10 @@ class KlayoutFEOL(_KlayoutDRCBase):
         super().__init__(precheck_config, project_config)
         self.drc_script_path = _SCRIPTS_DIR / f"{precheck_config['pdk_path'].stem}_mr.drc"
         self.klayout_cmd_extra_args = ["-rd", "feol=true"] + self._pdk_extra_args()
+        # Force single-threaded execution for FEOL: KLayout's dbCompoundOperation.cc
+        # mutates layout->shape_repository() without layout->lock() during deep-mode
+        # .drc(...) polygon checks, causing std::_Rb_tree races (hangs / SIGSEGV).
+        self.threads = 1
 
 
 class KlayoutBEOL(_KlayoutDRCBase):
